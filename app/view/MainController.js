@@ -12,17 +12,29 @@ Ext.define('CL.view.MainController', {
     init: function() {
         var me = this;
 
-        if (chrome.devtools) {
-            chrome.devtools.panels.elements.onSelectionChanged.addListener(me.getElementData.bind(me));
-
-            me.getElementData();
+        if (Ext.state && Ext.state.Manager) {
+            Ext.state.Manager.setProvider(Ext.create('Ext.state.Provider'));
         }
+
+        window.addEventListener('message', function(event) {
+            if (event.data && event.data.type === 'elementData') {
+                me.processElementData(event.data.data);
+            } else if (event.data && event.data.type === 'setTheme') {
+                me.applyTheme(event.data.value);
+            }
+        });
+
+        window.parent.postMessage({
+            type: 'sandboxReady'
+        }, '*');
     },
 
-    getElementData: function () {
-        var me = this;
-
-        chrome.devtools.inspectedWindow.eval("new (" + ComponentLocator.toString() + ")($0)", me.processElementData.bind(me));
+    applyTheme: function(theme) {
+        var body = Ext.getBody();
+        body.removeCls(['theme-dark', 'theme-light']);
+        if (theme === 'dark' || theme === 'light') {
+            body.addCls('theme-' + theme);
+        }
     },
 
     processElementData: function(result) {
@@ -58,7 +70,12 @@ Ext.define('CL.view.MainController', {
             configStore.loadData(result.configs);
 
             if (locatorStore.count() > 0) {
-                locatorCombo.setValue(locatorStore.getAt(0).getId());
+                // Skip class-name entries (Raw Object Class / Short Class Name) for the API example combo
+                var firstQueryLocator = locatorStore.findRecord('type', 'Component Query');
+                if (!firstQueryLocator) {
+                    firstQueryLocator = locatorStore.getAt(0);
+                }
+                locatorCombo.setValue(firstQueryLocator.getId());
             }
         } else {
             view.setActiveItem(0);
